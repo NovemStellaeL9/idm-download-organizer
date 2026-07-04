@@ -24,29 +24,36 @@ Built with [NiceGUI](https://nicegui.io/) and Python.
 
 ## Installation
 
-### Windows (quickstart)
+Requires Python 3.10+. Both launchers create a virtual environment, install dependencies, and start the app automatically — nothing to configure by hand.
 
-Double-click `scripts/run_windows.bat`. It will automatically:
-- Create a virtual environment
-- Install dependencies
-- Launch the app
+### Windows
 
-### Manual (Windows / macOS / Linux)
+Double-click `scripts\run_windows.bat` (or run it from a terminal).
+
+### macOS / Linux
+
+```bash
+chmod +x scripts/run_mac.sh   # first time only
+./scripts/run_mac.sh
+```
+
+### Manual setup (any OS)
 
 ```bash
 python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-
-# macOS / Linux
-source .venv/bin/activate
-
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m ui.dashboard
 ```
 
-The app serves its UI on `http://127.0.0.1:8080` (loopback only — it is not exposed to your network).
+Either way, the app serves its UI at `http://127.0.0.1:8080` — loopback only, never exposed to your network.
+
+### Run at startup (Windows)
+
+```bat
+scripts\enable_startup_windows.bat    :: register
+scripts\disable_startup_windows.bat   :: unregister
+```
 
 ### Development
 
@@ -57,11 +64,6 @@ ruff check .      # lint
 black --check .   # formatting
 pip-audit -r requirements.txt   # dependency vulnerability audit
 ```
-
-### Requirements
-
-- Python 3.10+
-- See `requirements.txt` for dependencies
 
 ---
 
