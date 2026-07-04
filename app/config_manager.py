@@ -1,4 +1,4 @@
-"""Config manager for loading, saving, exporting, and restoring app configuration."""
+"""Manajer konfigurasi untuk memuat, menyimpan, mengekspor, dan memulihkan pengaturan aplikasi."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ BACKUP_DIR = DATA_DIR / "backups"
 
 
 def build_default_config() -> dict[str, Any]:
-    """Create a new default config for first run."""
+    """Membuat pengaturan bawaan baru saat aplikasi pertama kali dijalankan."""
     return {
         "version": CONFIG_VERSION,
         "download_path": get_default_download_path(),
@@ -40,7 +40,7 @@ def build_default_config() -> dict[str, Any]:
 
 
 def _safe_log_file(value: Any) -> str:
-    """Constrain the log path so a config value cannot redirect logs elsewhere."""
+    """Memastikan path file log tetap aman dan berada di lokasi default."""
     if not isinstance(value, str) or not value.strip():
         return DEFAULT_LOG_FILE
     candidate = value.strip()
@@ -50,7 +50,7 @@ def _safe_log_file(value: Any) -> str:
 
 
 def _normalize_categories(raw: Any) -> list[dict[str, Any]]:
-    """Coerce the categories list, dropping malformed or unsafe entries."""
+    """Merapikan format daftar kategori, mengabaikan data yang tidak lengkap atau tidak aman."""
     if not isinstance(raw, list):
         return []
     result: list[dict[str, Any]] = []
@@ -86,13 +86,10 @@ def _normalize_categories(raw: Any) -> list[dict[str, Any]]:
 
 
 def normalize_config(raw: Any) -> dict[str, Any]:
-    """Coerce arbitrary loaded data into a well-formed, safe config.
+    """Menyelaraskan data masukan acak agar menjadi konfigurasi yang aman dan valid.
 
-    Config files are untrusted input. This never trusts the file's shape:
-    non-dict input, missing keys, wrong types, unsafe folder names, and log-path
-    redirection are all repaired against the defaults. Because it always stamps
-    the current ``version`` and reshapes to the current schema, it doubles as the
-    forward-migration path for older config files.
+    Berfungsi mendeteksi data yang korup atau versi lama, lalu memperbaruinya 
+    ke struktur terbaru yang aman.
     """
     if not isinstance(raw, dict):
         return build_default_config()
@@ -112,7 +109,7 @@ def normalize_config(raw: Any) -> dict[str, Any]:
 
 
 class ConfigManager:
-    """Read and write app config with automatic backups."""
+    """Mengelola pembacaan, penyimpanan, ekspor, dan pemulihan berkas konfigurasi."""
 
     def __init__(self, config_path: str | Path | None = None) -> None:
         self.config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
@@ -120,16 +117,15 @@ class ConfigManager:
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
     def ensure_exists(self) -> None:
-        """Create config.json on first run if it does not exist."""
+        """Memastikan file config.json selalu ada, jika belum ada maka akan dibuat default-nya."""
         if not self.config_path.exists():
             self.save(build_default_config(), create_backup=False)
 
     def load(self) -> dict[str, Any]:
-        """Load config from disk, creating a default file when needed.
+        """Membaca konfigurasi dari disk.
 
-        Fails closed: a corrupt or unreadable file is quarantined and replaced by
-        safe defaults rather than crashing the app or being trusted. All loaded
-        data is normalized to the current schema before use.
+        Jika file rusak atau tidak terbaca, aplikasi akan mencadangkan file rusak tersebut
+        dan otomatis menggantinya dengan pengaturan bawaan agar aplikasi tidak crash.
         """
         self.ensure_exists()
         try:
@@ -146,7 +142,7 @@ class ConfigManager:
         return config
 
     def _quarantine_bad_config(self) -> None:
-        """Move an unreadable config aside so a fresh default can be written."""
+        """Memindahkan berkas konfigurasi yang rusak agar tidak mengganggu pembuatan konfigurasi baru."""
         try:
             quarantine = self.config_path.with_name(
                 f"config_corrupt_{time.strftime('%Y%m%d_%H%M%S')}.json"
@@ -156,46 +152,41 @@ class ConfigManager:
             pass
 
     def save(self, config: dict[str, Any], create_backup: bool = True) -> None:
-        """Save config to disk and optionally create a backup first."""
+        """Menyimpan konfigurasi ke disk dan membuat salinan cadangan terlebih dahulu."""
         if create_backup and self.config_path.exists():
             self.create_backup()
         with self.config_path.open("w", encoding="utf-8") as file:
             json.dump(config, file, indent=2)
 
     def create_backup(self) -> Path:
-        """Create a timestamped backup of the current config."""
+        """Membuat salinan cadangan berstempel waktu dari konfigurasi saat ini."""
         self.ensure_exists()
         backup_path = BACKUP_DIR / f"config_{time.strftime('%Y%m%d_%H%M%S')}.json"
         backup_path.write_text(self.config_path.read_text(encoding="utf-8"), encoding="utf-8")
         return backup_path
 
     def list_backups(self) -> list[str]:
-        """Return backup file names sorted newest first."""
+        """Mengembalikan daftar nama berkas cadangan, diurutkan dari yang terbaru."""
         return sorted((path.name for path in BACKUP_DIR.glob("*.json")), reverse=True)
 
     def restore_backup(self, filename: str) -> None:
-        """Replace the current config with a saved backup, after validating it.
-
-        The backup filename must be a plain name inside the backups directory
-        (no traversal), and its contents are normalized before being written so a
-        tampered snapshot cannot reintroduce unsafe values.
-        """
+        """Mengganti konfigurasi saat ini dengan berkas cadangan pilihan setelah divalidasi."""
         if not is_safe_folder_name(filename):
-            raise ValueError(f"Invalid backup name: {filename!r}")
+            raise ValueError(f"Nama berkas cadangan tidak valid: {filename!r}")
         backup_path = resolve_within(BACKUP_DIR, filename)
         if backup_path is None or not backup_path.exists():
-            raise FileNotFoundError(f"Backup not found: {filename}")
+            raise FileNotFoundError(f"Berkas cadangan tidak ditemukan: {filename}")
         raw = json.loads(backup_path.read_text(encoding="utf-8"))
         self.save(normalize_config(raw))
 
     def import_config(self, json_text: str) -> dict[str, Any]:
-        """Parse raw JSON text into a normalized, safe config dictionary."""
+        """Membaca teks JSON mentah lalu menyelaraskannya menjadi format konfigurasi yang aman."""
         return normalize_config(json.loads(json_text))
 
     def export_config(self, config: dict[str, Any]) -> str:
-        """Convert a config dictionary into pretty JSON text."""
+        """Mengubah kamus konfigurasi menjadi teks JSON agar mudah diekspor."""
         return json.dumps(config, indent=2)
 
     def clone(self, config: dict[str, Any]) -> dict[str, Any]:
-        """Return a deep copy of the given config."""
+        """Membuat salinan mendalam (deep copy) dari konfigurasi."""
         return deepcopy(config)

@@ -1,4 +1,4 @@
-"""Core file organizing logic and watchdog integration."""
+"""Logika inti untuk merapikan berkas dan integrasi pemantau folder (watchdog)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ TEMP_DOWNLOAD_KEYWORDS = {".com.google.chrome", ".tmp"}
 
 
 class Organizer:
-    """Organize files from the configured Downloads directory into category folders."""
+    """Mengatur dan memindahkan berkas dari folder Downloads ke subfolder kategori masing-masing."""
 
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
@@ -42,16 +42,15 @@ class Organizer:
         self.watch_recursive = bool(config.get("watch_recursive", False))
         self.logger = get_logger(config.get("log_file", "logs/organizer.log"))
         self.observer: Observer | None = None
-        # Guards the critical move section so a watcher worker and a Run-Once pass
-        # can never resolve a destination and move onto it at the same time.
+        
+        # Pengunci (Lock) untuk mencegah konflik pemindahan berkas saat proses bersamaan
         self.lock = threading.Lock()
-        # Debounce: paths currently being handled by a worker thread. Repeated
-        # watchdog events for the same path are ignored while one is in flight.
+        
+        # Jalur berkas yang sedang diproses untuk meredam duplikasi event watchdog
         self._inflight: set[str] = set()
         self._inflight_lock = threading.Lock()
-        # Precompute an O(1) extension -> category lookup respecting priority
-        # (categories are already sorted so the first owner of an extension wins),
-        # plus the General fallback used for unknown extensions.
+        
+        # Peta pencarian instan ekstensi -> kategori dengan prioritas
         self._ext_map = self._build_ext_map()
         self._fallback_category = next(
             (
@@ -63,29 +62,25 @@ class Organizer:
         )
 
     def category_folder_names(self) -> set[str]:
-        """Return the set of managed folder names."""
+        """Mengembalikan daftar nama subfolder kategori yang dikelola."""
         return {str(category["folder_name"]).strip() for category in self.categories}
 
     def create_folders(self) -> None:
-        """Ensure all configured target folders exist.
-
-        Unsafe or escaping folder names are skipped rather than created so a
-        crafted config can never materialize a directory outside the base.
-        """
+        """Memastikan semua folder kategori yang telah dikonfigurasi tersedia."""
         ensure_dir(self.download_path)
         for category in self.categories:
             folder_name = str(category["folder_name"]).strip()
             if not is_safe_folder_name(folder_name):
-                self.logger.warning("Skipping unsafe category folder name: %r", folder_name)
+                self.logger.warning("Melewati nama folder kategori yang tidak aman: %r", folder_name)
                 continue
             target = resolve_within(self.download_path, folder_name)
             if target is None:
-                self.logger.warning("Category folder escapes base, skipped: %r", folder_name)
+                self.logger.warning("Folder kategori berada di luar folder dasar, dilewati: %r", folder_name)
                 continue
             ensure_dir(target)
 
     def make_unique_path(self, destination_path: Path) -> Path:
-        """Return a non-conflicting path by appending a numeric suffix when needed."""
+        """Membuat path tujuan yang unik dengan menambahkan angka jika ada nama berkas kembar."""
         if not destination_path.exists():
             return destination_path
 
@@ -101,7 +96,7 @@ class Organizer:
             counter += 1
 
     def _build_ext_map(self) -> dict[str, dict[str, Any]]:
-        """Build an extension -> category map, first (highest-priority) owner wins."""
+        """Membangun peta pemetaan ekstensi berkas ke kategori, yang tercepat didahulukan."""
         ext_map: dict[str, dict[str, Any]] = {}
         for category in self.categories:
             for item in category.get("extensions", []):
@@ -111,7 +106,7 @@ class Organizer:
         return ext_map
 
     def detect_category(self, file_name: str) -> dict[str, Any] | None:
-        """Match a file name against enabled category extensions (O(1) lookup)."""
+        """Mencocokkan nama berkas dengan ekstensi kategori (pencarian cepat O(1))."""
         extension = Path(file_name).suffix.lower().lstrip(".")
         category = self._ext_map.get(extension)
         if category is not None:
@@ -125,14 +120,9 @@ class Organizer:
         interval: float = 1.0,
         quiet_period: float = 3.0,
     ) -> bool:
-        """Check that a file size is no longer changing before moving it.
+        """Memastikan ukuran berkas sudah tidak berubah sebelum mulai memindahkannya.
 
-        Files whose modification time is older than ``quiet_period`` are treated
-        as already stable and returned immediately: a file that has sat untouched
-        in Downloads for any length of time cannot be a partial IDM/browser
-        download in progress. This keeps Run Once fast on an existing backlog of
-        thousands of files while still applying the full poll-and-wait check to
-        anything that was written to moments ago.
+        Menghindari pemindahan berkas yang masih dalam proses pengunduhan aktif.
         """
         if not path.exists() or not path.is_file():
             return False
@@ -142,6 +132,7 @@ class Organizer:
         except FileNotFoundError:
             return False
 
+        # Jika berkas sudah lama tidak diubah, anggap langsung stabil
         if time.time() - mtime > quiet_period:
             return True
 
@@ -165,7 +156,7 @@ class Organizer:
         return stable_hits >= 2
 
     def should_skip(self, path: Path) -> bool:
-        """Return True when the file should not be processed."""
+        """Memeriksa apakah berkas tertentu harus dilewati atau diabaikan."""
         if path.name in IGNORE_NAMES:
             return True
         if path.is_dir():
@@ -185,26 +176,20 @@ class Organizer:
 
     @staticmethod
     def _atomic_move(source: Path, destination: Path) -> None:
-        """Move ``source`` to ``destination`` atomically when possible.
-
-        ``os.replace`` is an atomic rename on the same filesystem; on a
-        cross-device move it raises ``OSError``, so fall back to ``shutil.move``.
-        ``destination`` is pre-computed to be collision-free by the caller.
-        """
+        """Memindahkan berkas secara aman dan instan."""
         try:
             os.replace(source, destination)
         except OSError:
             shutil.move(str(source), str(destination))
 
     def move_file(self, path: Path) -> str:
-        """Move one file to the correct category folder and return a readable status."""
+        """Memindahkan satu berkas ke subfolder kategori yang tepat."""
         if self.should_skip(path):
             return f"Skipped: {path.name}"
 
-        # Never follow symlinks: a symlink in Downloads could redirect the move to
-        # an arbitrary target outside the managed area.
+        # Abaikan symbolic link demi keamanan
         if path.is_symlink():
-            self.logger.warning("Skipped symlink: %s", path.name)
+            self.logger.warning("Melewati symbolic link: %s", path.name)
             return f"Skipped symlink: {path.name}"
 
         if not self.file_is_stable(path):
@@ -216,23 +201,19 @@ class Organizer:
 
         folder_name = str(category["folder_name"]).strip()
         if not is_safe_folder_name(folder_name):
-            self.logger.warning("Rejected unsafe category folder name: %r", folder_name)
+            self.logger.warning("Nama folder kategori tidak aman ditolak: %r", folder_name)
             return f"Skipped unsafe category: {path.name}"
 
         target_folder = resolve_within(self.download_path, folder_name)
         if target_folder is None:
-            self.logger.warning("Category path escapes base, rejected: %r", folder_name)
+            self.logger.warning("Jalur folder berada di luar batas dasar, ditolak: %r", folder_name)
             return f"Skipped unsafe category: {path.name}"
 
         target_folder.mkdir(parents=True, exist_ok=True)
 
         try:
-            # Lock only the fast critical section: computing a collision-free name
-            # and performing the move must be atomic w.r.t. other workers, but the
-            # slow stability check above runs unlocked so the app stays responsive.
             with self.lock:
-                # Re-check at move time (TOCTOU): the source must still be a real,
-                # non-symlink file right before we act on it.
+                # Verifikasi ulang sebelum pemindahan (TOCTOU safety)
                 if not path.is_file() or path.is_symlink():
                     return f"Skipped missing: {path.name}"
                 destination = self.make_unique_path(target_folder / path.name)
@@ -240,29 +221,23 @@ class Organizer:
             self.logger.info("Moved %s -> %s", path.name, target_folder.name)
             return f"Moved: {path.name} -> {target_folder.name}"
         except PermissionError:
-            self.logger.warning("Skipped in use: %s", path.name)
+            self.logger.warning("Berkas sedang digunakan: %s", path.name)
             return f"Skipped in use: {path.name}"
         except FileNotFoundError:
             return f"Skipped missing: {path.name}"
         except Exception as exc:
-            self.logger.exception("Unexpected move error for %s", path.name)
+            self.logger.exception("Kesalahan pemindahan berkas tidak terduga untuk %s", path.name)
             return f"Error moving {path.name}: {exc}"
 
     def run_once(self, on_progress: Callable[[str, int, int], None] | None = None) -> list[str]:
-        """Process the current contents of the Downloads directory one time.
-
-        ``on_progress``, when given, is called after each file with the result
-        message, the 1-based index just completed, and the total count, so a
-        caller (e.g. the UI) can report progress in real time instead of
-        waiting for the whole batch to finish.
-        """
+        """Memproses semua berkas di dalam folder Downloads satu kali."""
         self.create_folders()
-        # Snapshot the listing using os.scandir for high performance and low memory
+        # Membaca daftar berkas menggunakan os.scandir agar sangat cepat dan hemat memori
         try:
             with os.scandir(self.download_path) as it:
                 entries = [Path(entry.path) for entry in it]
         except OSError as exc:
-            self.logger.error("Failed to scan directory: %s", exc)
+            self.logger.error("Gagal membaca direktori: %s", exc)
             return [f"Failed to scan directory: {exc}"]
 
         total = len(entries)
@@ -275,7 +250,7 @@ class Organizer:
         return results
 
     def cleanup_legacy_folders(self) -> list[str]:
-        """Move content from older folder names into the current naming convention."""
+        """Memindahkan isi folder lama (konvensi lama) ke struktur folder baru."""
         legacy_map = {
             "videos": "Video",
             "documents": "Documents",
@@ -294,7 +269,6 @@ class Organizer:
             if source is None or target is None:
                 continue
 
-            # Skip symlinked directories so cleanup never traverses out of base.
             if not source.exists() or not source.is_dir() or source.is_symlink():
                 continue
 
@@ -319,13 +293,7 @@ class Organizer:
         return results
 
     def _schedule(self, path: Path) -> None:
-        """Handle a watchdog event off the observer thread, once per path.
-
-        The stability check can block for several seconds; running it on the
-        observer's dispatch thread would stall event delivery and risk missed
-        events. Each path is processed by a short-lived worker thread, and the
-        in-flight set debounces the event storm a single download produces.
-        """
+        """Menjadwalkan pemrosesan berkas secara asinkron dari thread pemantau."""
         key = str(path)
         with self._inflight_lock:
             if key in self._inflight:
@@ -335,7 +303,7 @@ class Organizer:
         def worker() -> None:
             try:
                 self.move_file(path)
-            except Exception:  # pragma: no cover - defensive, worker must not die silently
+            except Exception:
                 self.logger.exception("Watcher worker failed for %s", path.name)
             finally:
                 with self._inflight_lock:
@@ -344,15 +312,13 @@ class Organizer:
         threading.Thread(target=worker, name="organizer-move", daemon=True).start()
 
     def start_watch(self) -> str:
-        """Start the watchdog observer for real-time organizing."""
+        """Memulai pengawasan folder secara real-time (pemantau aktif)."""
         if self.observer is not None:
             return "Watcher already running."
 
         organizer = self
 
         class Handler(FileSystemEventHandler):
-            """Watchdog callback wrapper that forwards file events to the organizer."""
-
             def on_created(self, event):
                 if event.is_directory:
                     return
@@ -371,7 +337,7 @@ class Organizer:
         return f"Watching: {self.download_path}"
 
     def stop_watch(self) -> str:
-        """Stop the watchdog observer."""
+        """Menghentikan pengawasan folder."""
         if self.observer is None:
             return "Watcher is not running."
 

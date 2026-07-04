@@ -66,7 +66,7 @@ def test_validate_config_flags_unsafe_folder(tmp_path):
         ],
     }
     errors = validate_config(config)
-    assert any("unsafe folder name" in error for error in errors)
+    assert any("tidak aman" in error for error in errors)
 
 
 def test_validate_config_flags_duplicate_extension(tmp_path):
@@ -78,11 +78,11 @@ def test_validate_config_flags_duplicate_extension(tmp_path):
         ],
     }
     errors = validate_config(config)
-    assert any("Duplicate extension" in error for error in errors)
+    assert any("duplikat" in error for error in errors)
 
 
 def test_validate_config_missing_path(tmp_path):
     missing = Path(tmp_path) / "does-not-exist"
     config = {"download_path": str(missing), "categories": [{"name": "A", "folder_name": "A"}]}
     errors = validate_config(config)
-    assert any("does not exist" in error for error in errors)
+    assert any("tidak ditemukan" in error for error in errors)

@@ -568,10 +568,9 @@ with ui.tab_panels(tabs, value=settings_tab).classes("w-full"):
 
 refresh_all()
 
-# Security: bind to loopback only. This UI can move and delete real files, so it
-# must never be reachable from the LAN. NiceGUI defaults to host="0.0.0.0" in
-# non-native mode, so the host must be set explicitly. reload=False disables the
-# dev/auto-reload machinery for release builds.
+# Keamanan: bind ke loopback (localhost) saja. Karena UI ini dapat memindahkan dan
+# menghapus berkas sungguhan, akses dari luar jaringan lokal (LAN) harus dilarang.
+# reload=False menonaktifkan reload otomatis saat mode produksi.
 if __name__ in {"__main__", "__mp_main__"}:
     ui.run(
         host="127.0.0.1",
@@ -579,5 +578,5 @@ if __name__ in {"__main__", "__mp_main__"}:
         reload=False,
         native=False,
         show=True,
-        title="Download Organizer UI v4",
+        title="Folder Organizer",
     )
