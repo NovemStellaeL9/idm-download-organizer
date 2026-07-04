@@ -1,0 +1,5 @@
+# Runtime dependencies (what the app needs to run).
+# Pinned to tested version ranges. For reproducible production builds, generate a
+# fully hashed lockfile with `pip-compile --generate-hashes`.
+nicegui>=2.20.0,<3.0.0
+watchdog>=4.0.0,<7.0.0

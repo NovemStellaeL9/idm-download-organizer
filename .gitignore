@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.env
+.venv/
+dist/
+build/
+*.spec
+logs/*
+!logs/.gitkeep
+data/backups/*
+!data/backups/.gitkeep
+data/presets/*
+!data/presets/.gitkeep
+
+# Quarantined corrupt configs and tool caches
+data/config_corrupt_*.json
+.pytest_cache/
+.ruff_cache/

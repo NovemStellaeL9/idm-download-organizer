@@ -1,0 +1,31 @@
+[project]
+name = "idm-download-organizer"
+version = "0.4.0"
+description = "Local, cross-platform desktop app that organizes your Downloads folder into configurable categories (IDM-friendly)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+
+[tool.black]
+line-length = 100
+target-version = ["py310"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",    # line length is handled by black
+    "SIM103",  # guard-clause early returns are clearer than one boolean expression
+    "SIM117",  # NiceGUI layout code nests `with` contexts intentionally
+]
+
+[tool.ruff.lint.per-file-ignores]
+# dashboard.py inserts the project root on sys.path before importing app modules.
+"ui/dashboard.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
