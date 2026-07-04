@@ -22,7 +22,8 @@
 param(
     [string]$Message = "",
     [string]$Branch = "main",
-    [string]$RemoteUrl = "https://github.com/galeka/idm-download-organizer.git"
+    [string]$RemoteUrl = "https://github.com/galeka/idm-download-organizer.git",
+    [switch]$Force
 )
 
 function Write-Step($text) { Write-Host (">> " + $text) -ForegroundColor Cyan }
@@ -89,11 +90,12 @@ Write-Step ("Pushing to origin/" + $Branch)
 git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>&1 | Out-Null
 $hasUpstream = ($LASTEXITCODE -eq 0)
 
-if (-not $hasUpstream) {
-    git push -u origin $Branch
-} else {
-    git push origin $Branch
-}
+$pushArgs = @()
+if (-not $hasUpstream) { $pushArgs += "-u" }
+if ($Force) { $pushArgs += "--force" }
+$pushArgs += @("origin", $Branch)
+
+git push @pushArgs
 
 if ($LASTEXITCODE -ne 0) {
     Write-Err "Push failed. See git output above."
