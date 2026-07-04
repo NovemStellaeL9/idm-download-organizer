@@ -6,6 +6,8 @@ All notable changes to this project are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-07-04
+
 ### Security
 - Bind the NiceGUI server to `127.0.0.1` only so the file-managing UI is not reachable from the LAN.
 - Reject unsafe category folder names (`..`, path separators, absolute paths, drive letters, reserved Windows device names) in the validator, and confine every move to the managed base directory with a resolve-and-contain guard.
