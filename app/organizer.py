@@ -257,9 +257,14 @@ class Organizer:
         waiting for the whole batch to finish.
         """
         self.create_folders()
-        # Snapshot the listing first: moving files out of the directory while
-        # lazily iterating it can skip entries or raise on some platforms.
-        entries = list(self.download_path.iterdir())
+        # Snapshot the listing using os.scandir for high performance and low memory
+        try:
+            with os.scandir(self.download_path) as it:
+                entries = [Path(entry.path) for entry in it]
+        except OSError as exc:
+            self.logger.error("Failed to scan directory: %s", exc)
+            return [f"Failed to scan directory: {exc}"]
+
         total = len(entries)
         results: list[str] = []
         for index, entry in enumerate(entries, start=1):
@@ -293,8 +298,14 @@ class Organizer:
             if not source.exists() or not source.is_dir() or source.is_symlink():
                 continue
 
+            try:
+                with os.scandir(source) as it:
+                    items = [Path(entry.path) for entry in it]
+            except OSError:
+                continue
+
             target.mkdir(parents=True, exist_ok=True)
-            for item in list(source.iterdir()):
+            for item in items:
                 if item.is_symlink():
                     continue
                 self._atomic_move(item, self.make_unique_path(target / item.name))

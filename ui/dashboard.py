@@ -440,10 +440,10 @@ def load_idm_preset() -> None:
     ui.notify("IDM preset loaded", type="positive")
 
 
-ui.page_title("Download Organizer UI v4")
+ui.page_title("Folder Organizer")
 
 with ui.header().classes("items-center justify-between"):
-    ui.label("Download Organizer UI v4").classes("text-xl font-bold")
+    ui.label("Folder Organizer").classes("text-xl font-bold")
     with ui.row().classes("items-center gap-2"):
         ui.switch(
             "Dark",
