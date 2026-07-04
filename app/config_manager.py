@@ -140,7 +140,8 @@ class ConfigManager:
             raw = build_default_config()
 
         config = normalize_config(raw)
-        if not str(config.get("download_path", "")).strip():
+        path_str = str(config.get("download_path", "")).strip()
+        if not path_str or not os.path.exists(path_str):
             config["download_path"] = get_default_download_path()
         return config
 

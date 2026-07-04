@@ -7,6 +7,13 @@ import queue as queue_module
 import sys
 from pathlib import Path
 
+# Fix for Windows ConnectionResetError [WinError 10054] on Uvicorn
+if sys.platform == "win32":
+    try:
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    except Exception:
+        pass
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
@@ -26,7 +33,7 @@ if not hasattr(pkgutil, "find_loader"):
 from nicegui import run, ui
 
 from app.config_manager import ConfigManager
-from app.file_dialogs import pick_folder
+from app.file_dialogs import LocalFolderPicker
 from app.organizer import Organizer
 from app.platform_paths import get_default_download_path, normalize_user_path
 from app.presets import delete_preset, idm_preset, list_presets, load_preset, save_preset
@@ -125,12 +132,12 @@ def set_default_download_path() -> None:
 
 
 def browse_download_path() -> None:
-    selected = pick_folder(download_path_input.value)
-    if not selected:
-        ui.notify("No folder selected", type="warning")
-        return
-    download_path_input.value = selected
-    ui.notify("Folder selected", type="positive")
+    def on_select(selected_path: str) -> None:
+        download_path_input.value = selected_path
+        ui.notify(f"Folder selected: {selected_path}", type="positive")
+
+    picker = LocalFolderPicker(download_path_input.value, on_select=on_select)
+    picker.open()
 
 
 def export_config() -> None:

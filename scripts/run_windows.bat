@@ -34,18 +34,21 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Upgrading pip...
-python -m pip install --upgrade pip
-
-echo Installing requirements...
-pip install -r requirements.txt
+python -c "import nicegui, watchdog" >nul 2>&1
 if errorlevel 1 (
-    echo Failed to install requirements.
-    pause
-    exit /b 1
+    echo Upgrading pip and installing requirements...
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+    if errorlevel 1 (
+        echo Failed to install requirements.
+        pause
+        exit /b 1
+    )
 )
 
 echo Starting Download Organizer UI v4...
 python -m ui.dashboard
-
-pause
+if errorlevel 1 (
+    echo Application failed to start.
+    pause
+)

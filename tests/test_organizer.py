@@ -172,7 +172,7 @@ def test_file_is_stable_still_polls_recently_modified_file(tmp_path):
     fresh_file.write_text("x")
 
     # Tiny checks/interval keep the test fast while still exercising the loop.
-    assert org.file_is_stable(fresh_file, checks=1, interval=0.01, quiet_period=0.0) is True
+    assert org.file_is_stable(fresh_file, checks=2, interval=0.01, quiet_period=0.0) is True
 
 
 def test_run_once_reports_progress_per_file(tmp_path, monkeypatch):
